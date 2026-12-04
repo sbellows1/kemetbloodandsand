@@ -14,6 +14,17 @@ class CoreGame extends \Bga\GameFramework\Table
     /** Log events queued by rule methods and sent by notifyState(), in order. */
     private array $events = [];
 
+    /** Fisher-Yates shuffle on bga_rand(), as BGA requires for anything random that affects play. */
+    public static function shuffled(array $items): array
+    {
+        $items = array_values($items);
+        for ($i = count($items) - 1; $i > 0; $i--) {
+            $j = bga_rand(0, $i);
+            [$items[$i], $items[$j]] = [$items[$j], $items[$i]];
+        }
+        return $items;
+    }
+
     public function loadState(): array
     {
         $json = $this->getUniqueValueFromDB('SELECT state_json FROM kemet_state WHERE id = 1');
@@ -45,13 +56,10 @@ class CoreGame extends \Bga\GameFramework\Table
         $this->bga->tableStats->init('rounds', 1);
         $this->bga->playerStats->init(['battles_fought', 'battles_won', 'battle_fp', 'units_recruited', 'pyramid_levels', 'tiles_bought'], 0);
 
-        $order = array_map('strval', array_keys($players));
-        shuffle($order);
+        $order = self::shuffled(array_map('strval', array_keys($players)));
         $count = count($order);
         // Setup 2.1 step 2: randomly select the Power tile colors for the player count, kept in catalog order.
-        $picked = PrototypeRules::COLORS;
-        shuffle($picked);
-        $picked = array_slice($picked, 0, $count === 2 ? 2 : ($count === 5 ? 4 : 3));
+        $picked = array_slice(self::shuffled(PrototypeRules::COLORS), 0, $count === 2 ? 2 : ($count === 5 ? 4 : 3));
         $activeColors = array_values(array_intersect(PrototypeRules::COLORS, $picked));
         $zones = PrototypeRules::board($order);
         $playerState = [];
@@ -74,7 +82,7 @@ class CoreGame extends \Bga\GameFramework\Table
         foreach (['blessing', 'reinforce', 'fury', 'wall', 'wound'] as $card) {
             for ($i = 0; $i < 7; $i++) $deck[] = $card;
         }
-        shuffle($deck);
+        $deck = self::shuffled($deck);
         $state = [
             'round' => 1, 'order' => $order, 'turnIndex' => 0, 'colors' => $activeColors,
             'zones' => $zones, 'players' => $playerState,
@@ -161,6 +169,16 @@ class CoreGame extends \Bga\GameFramework\Table
         if ($turn['main'] && $turn['pending'] === null && !$this->bonusAvailable($state, $id)) return NextPlayer::class;
         $this->gamestate->changeActivePlayer((int) $id);
         return PlayerTurn::class;
+    }
+    /**
+     * Makes a player active for their next decision and gives them extra time. Call it in the action
+     * that then transitions: changeActivePlayer() only reaches the clients through that transition,
+     * so it does not work from onEnteringState().
+     */
+    public function activate(int|string $id): void
+    {
+        $this->giveExtraTime((int) $id);
+        $this->gamestate->changeActivePlayer((int) $id);
     }
     public function endTurn(array &$state, string $id): void
     {
@@ -335,9 +353,8 @@ class CoreGame extends \Bga\GameFramework\Table
     {
         for ($i = 0; $i < $count; $i++) {
             if (!$state['diDeck']) {
-                $state['diDeck'] = $state['diDiscard'];
+                $state['diDeck'] = self::shuffled($state['diDiscard']);
                 $state['diDiscard'] = [];
-                shuffle($state['diDeck']);
             }
             if ($state['diDeck']) $state['players'][$id]['diHand'][] = array_pop($state['diDeck']);
         }

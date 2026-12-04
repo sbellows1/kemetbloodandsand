@@ -18,11 +18,6 @@ class NightChoice extends GameState
             descriptionMyTurn: clienttranslate('${you} must make your night decisions'),
         );
     }
-    public function onEnteringState(): void
-    {
-        $state = $this->game->loadState();
-        $this->game->gamestate->changeActivePlayer((int) $state['order'][$state['night']['index']]);
-    }
     public function getArgs(): array
     {
         $state = $this->game->loadState();
@@ -61,14 +56,16 @@ class NightChoice extends GameState
             $this->game->resolveNight($state);
             if ($state['nightPowers']) {
                 $this->game->notifyState($state);
+                $this->game->activate($state['nightPowers'][0]['player']);
                 return NightPowers::class;
             }
             $this->game->startDestiny($state);
             $this->game->notifyState($state);
+            $this->game->activate($state['destiny']['queue'][0]);
             return Destiny::class;
         }
         $this->game->notifyState($state);
-        $this->game->gamestate->changeActivePlayer((int) $state['order'][$state['night']['index']]);
+        $this->game->activate($state['order'][$state['night']['index']]);
         return NightChoice::class;
     }
 }

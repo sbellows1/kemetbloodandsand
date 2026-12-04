@@ -25,6 +25,7 @@ class BattleChoice extends GameState
     public function onEnteringState(): void
     {
         $choosers = array_map('intval', $this->game->battleChoosers($this->game->loadState()));
+        foreach ($choosers as $chooser) $this->game->giveExtraTime($chooser);
         $this->game->gamestate->setPlayersMultiactive($choosers, BattleAftermath::class, true);
     }
 
@@ -54,17 +55,20 @@ class BattleChoice extends GameState
             $this->game->notifyState($state);
             // A Spy owner waiting for this choice becomes active now.
             $waiting = array_map('intval', $this->game->battleChoosers($state));
+            foreach ($waiting as $chooser) $this->game->giveExtraTime($chooser);
             if ($waiting) $this->game->gamestate->setPlayersMultiactive($waiting, BattleAftermath::class, false);
             $this->game->gamestate->setPlayerNonMultiactive($playerId, BattleAftermath::class);
             return;
         }
         $this->game->notifyState($state);
         if ($result === 'wound') {
+            $this->game->activate($state['battle']['woundQueue'][0]);
             $next = BattleWound::class;
         } elseif ($state['battle'] === null) {
             // Both troops can be wiped out, leaving no aftermath choice.
             $next = $this->game->afterAction($state);
         } else {
+            $this->game->activate($this->game->aftermathActor($state));
             $next = BattleAftermath::class;
         }
         $this->game->gamestate->setPlayerNonMultiactive($playerId, $next);

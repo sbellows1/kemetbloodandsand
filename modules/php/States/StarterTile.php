@@ -19,6 +19,7 @@ class StarterTile extends GameState
         );
     }
 
+
     public function getArgs(): array
     {
         $state = $this->game->loadState();
@@ -44,10 +45,10 @@ class StarterTile extends GameState
         $done = $this->game->chooseStarter($state, $id, $tile);
         $this->game->notifyState($state);
         if (!$done) {
-            $this->game->gamestate->changeActivePlayer((int) $state['starter']['queue'][$state['starter']['index']]);
+            $this->game->activate($state['starter']['queue'][$state['starter']['index']]);
             return StarterTile::class;
         }
-        $this->game->gamestate->changeActivePlayer((int) $state['order'][0]);
+        $this->game->activate($state['order'][0]);
         return PlayerTurn::class;
     }
 }

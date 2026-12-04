@@ -21,11 +21,6 @@ class BattleAftermath extends GameState
             descriptionMyTurn: clienttranslate('${you} must resolve the battle aftermath'),
         );
     }
-    public function onEnteringState(): void
-    {
-        $state = $this->game->loadState();
-        $this->game->gamestate->changeActivePlayer((int) $this->game->aftermathActor($state));
-    }
     public function getArgs(): array
     {
         $state = $this->game->loadState();
@@ -56,7 +51,7 @@ class BattleAftermath extends GameState
     {
         $this->game->notifyState($state);
         if ($done) return $this->game->afterAction($state);
-        $this->game->gamestate->changeActivePlayer((int) $this->game->aftermathActor($state));
+        $this->game->activate($this->game->aftermathActor($state));
         return BattleAftermath::class;
     }
 }

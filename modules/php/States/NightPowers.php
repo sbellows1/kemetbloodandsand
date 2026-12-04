@@ -19,11 +19,6 @@ class NightPowers extends GameState
         );
     }
 
-    public function onEnteringState(): void
-    {
-        $state = $this->game->loadState();
-        $this->game->gamestate->changeActivePlayer((int) $state['nightPowers'][0]['player']);
-    }
 
     public function getArgs(): array
     {
@@ -55,11 +50,12 @@ class NightPowers extends GameState
         $done = $this->game->nightPower($state, $id, $choice);
         if (!$done) {
             $this->game->notifyState($state);
-            $this->game->gamestate->changeActivePlayer((int) $state['nightPowers'][0]['player']);
+            $this->game->activate($state['nightPowers'][0]['player']);
             return NightPowers::class;
         }
         $this->game->startDestiny($state);
         $this->game->notifyState($state);
+        $this->game->activate($state['destiny']['queue'][0]);
         return Destiny::class;
     }
 }

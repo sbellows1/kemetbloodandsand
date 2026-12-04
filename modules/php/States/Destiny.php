@@ -18,11 +18,6 @@ class Destiny extends GameState
             descriptionMyTurn: clienttranslate('${you} must choose a turn order space'),
         );
     }
-    public function onEnteringState(): void
-    {
-        $state = $this->game->loadState();
-        $this->game->gamestate->changeActivePlayer((int) $state['destiny']['queue'][$state['destiny']['index']]);
-    }
     public function getArgs(): array
     {
         return [];
@@ -45,10 +40,10 @@ class Destiny extends GameState
     {
         $this->game->notifyState($state);
         if (!$done) {
-            $this->game->gamestate->changeActivePlayer((int) $state['destiny']['queue'][$state['destiny']['index']]);
+            $this->game->activate($state['destiny']['queue'][$state['destiny']['index']]);
             return Destiny::class;
         }
-        $this->game->gamestate->changeActivePlayer((int) $state['order'][0]);
+        $this->game->activate($state['order'][0]);
         return PlayerTurn::class;
     }
 }

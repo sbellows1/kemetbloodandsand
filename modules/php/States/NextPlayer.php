@@ -22,15 +22,13 @@ class NextPlayer extends GameState
             $state['night'] = ['index' => 0, 'choices' => []];
             $this->game->event('log', clienttranslate('Day ${round} ends. Night begins.'), ['round' => $state['round']]);
             $this->game->notifyState($state);
-            $this->game->giveExtraTime((int) $state['order'][0]);
-            $this->game->gamestate->changeActivePlayer((int) $state['order'][0]);
+            $this->game->activate($state['order'][0]);
             return NightChoice::class;
         }
         $next = $state['order'][$state['turnIndex'] % count($state['order'])];
         $this->game->saveState($state);
         $this->bga->notify->all('kemetState', '', ['kemet' => $this->game->viewState($state)]);
-        $this->game->giveExtraTime((int) $next);
-        $this->game->gamestate->changeActivePlayer((int) $next);
+        $this->game->activate($next);
         return PlayerTurn::class;
     }
 }

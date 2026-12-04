@@ -19,11 +19,6 @@ class BattleWound extends GameState
         );
     }
 
-    public function onEnteringState(): void
-    {
-        $state = $this->game->loadState();
-        $this->game->gamestate->changeActivePlayer((int) $state['battle']['woundQueue'][0]);
-    }
 
     public function getArgs(): array
     {
@@ -47,10 +42,11 @@ class BattleWound extends GameState
         $result = $this->game->woundChoice($state, $id, $cards);
         $this->game->notifyState($state);
         if ($result === 'wound') {
-            $this->game->gamestate->changeActivePlayer((int) $state['battle']['woundQueue'][0]);
+            $this->game->activate($state['battle']['woundQueue'][0]);
             return BattleWound::class;
         }
         if ($state['battle'] === null) return $this->game->afterAction($state);
+        $this->game->activate($this->game->aftermathActor($state));
         return BattleAftermath::class;
     }
 }
