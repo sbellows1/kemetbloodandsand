@@ -25,10 +25,10 @@ final class PrototypeRules
         'move_b' => ['tier' => 2, 'action' => 'move'],
         'pray_b' => ['tier' => 2, 'action' => 'pray'],
         'pray_c' => ['tier' => 1, 'action' => 'pray'],
-        'buy_ruby' => ['tier' => 1, 'action' => 'buy'],
-        'buy_sapphire' => ['tier' => 1, 'action' => 'buy'],
-        'buy_diamond' => ['tier' => 1, 'action' => 'buy'],
-        'buy_onyx' => ['tier' => 1, 'action' => 'buy'],
+        // Floor 1: 3 Acquire spaces, each holding the Acquire token of one of the player's Pyramid colors (rulebook v DEF 1.2).
+        'acquire_1' => ['tier' => 1, 'action' => 'buy'],
+        'acquire_2' => ['tier' => 1, 'action' => 'buy'],
+        'acquire_3' => ['tier' => 1, 'action' => 'buy'],
     ];
 
     public static function colorNames(): array

@@ -19,7 +19,7 @@ This is a working summary of the rules the code enforces, written for developers
 ## Day phase (`PlayerTurn`, `NextPlayer`)
 
 - Each player takes 5 turns per Day, in turn order. A turn plays one colored Action token on an empty action space of the Individual board and resolves that action. In the same turn the player may also play the silver token (from Act of God, on any empty space, once per Round) and the gold token (a Golden Action of an owned tile, once per Round), in any order.
-- Action spaces (`PrototypeRules::SLOTS`): top tier Move, Recruit; middle tier Raise, Move, Pray; bottom tier Pray and four Buy spaces, one per color. Each space is used once per Day.
+- Action spaces (`PrototypeRules::SLOTS`): top tier Move, Recruit; middle tier Raise, Move, Pray; bottom tier Pray and three Acquire spaces (`acquire_1..3`). Each Acquire space holds the Acquire token of one of the player's Pyramid colors, in build order (`players[id].acquire`); a tile must use the empty space with its color's token if there is one, else any empty Acquire space (rulebook v DEF 3.4.3). Each space is used once per Day.
 - **Equilibrium:** by the end of the Day the 5 colored tokens must cover all three tiers; a placement is refused if it would make that impossible (`requireSlot()`).
 - **Victory check:** at the start of a turn, a player with at least 9 FP and no opponent with more wins (`PlayerTurn::onEnteringState`). The tie-breaker favors the player who reached 9 at the start of their turn.
 

@@ -71,6 +71,8 @@ class CoreGame extends \Bga\GameFramework\Table
             $playerState[$id] = [
                 'pp' => 7, 'permanent' => 0, 'veterans' => 0, 'extraUnits' => 0,
                 'slots' => [], 'bought' => [], 'tiles' => [],
+                // Acquire tokens on the 3 Acquire spaces (acquire_1..3): the color of each Pyramid, in build order.
+                'acquire' => [$zones["c{$id}_1"]['pyramid']['color'], $zones["c{$id}_2"]['pyramid']['color'], null],
                 // Each player owns 1 gold Action token (rulebook v DEF); silver tokens come from Act of God tiles.
                 'silverSlots' => [], 'goldUsed' => false, 'creatures' => [],
                 'battleDeck' => PrototypeRules::BASE_BATTLE_CARDS,
@@ -523,12 +525,40 @@ class CoreGame extends \Bga\GameFramework\Table
         for ($i = ($old['level'] ?? 0) + 1; $i <= $level; $i++) $cost += max(0, $i - $discount);
         $cost = $this->spend($state, $id, $cost);
         $state['zones'][$zoneKey]['pyramid'] = ['owner' => $id, 'color' => $color, 'level' => $level];
+        if ($old === null) $this->addAcquireToken($state, $id, $color);
         $this->useSlot($state, $id, $info);
         $this->bga->playerStats->inc('pyramid_levels', $level - ($old['level'] ?? 0), (int) $id);
         $this->event('raise', clienttranslate('${player_name} raises a ${color_name} pyramid to level ${level} in ${zone_name} for ${cost} PP'), [
             'player_id' => $id, 'color_name' => PrototypeRules::colorNames()[$color], 'level' => $level, 'cost' => $cost,
             'zone_name' => $this->zoneArg($state, $zoneKey), 'zone' => $zoneKey, 'i18n' => ['color_name'],
         ]);
+    }
+
+    /** Acquire tokens on the player's 3 Acquire spaces (color or null), in build order. */
+    public function acquireTokens(array $state, string $id): array
+    {
+        if (isset($state['players'][$id]['acquire'])) return $state['players'][$id]['acquire'];
+        $colors = [];
+        foreach ($state['zones'] as $zone) if (($zone['pyramid']['owner'] ?? null) === $id) $colors[] = $zone['pyramid']['color'];
+        return array_pad(array_slice($colors, 0, 3), 3, null);
+    }
+    /** Building a Pyramid of a new color places its Acquire token on the first empty Acquire space. */
+    public function addAcquireToken(array &$state, string $id, string $color): void
+    {
+        $tokens = $this->acquireTokens($state, $id);
+        if (in_array($color, $tokens, true)) return;
+        $free = array_search(null, $tokens, true);
+        if ($free !== false) $tokens[$free] = $color;
+        $state['players'][$id]['acquire'] = $tokens;
+    }
+    /** Empty Acquire spaces a tile of $color may use: those holding its token if any are empty, else every empty one. */
+    public function acquireSpaces(array $state, string $id, string $color): array
+    {
+        $occupied = array_merge($state['players'][$id]['slots'], $state['players'][$id]['silverSlots'] ?? []);
+        $tokens = $this->acquireTokens($state, $id);
+        $empty = array_values(array_filter(['acquire_1', 'acquire_2', 'acquire_3'], fn($s) => !in_array($s, $occupied, true)));
+        $matching = array_values(array_filter($empty, fn($s) => $tokens[(int) substr($s, 8) - 1] === $color));
+        return $matching ?: $empty;
     }
 
     public function doBuy(array &$state, string $id, string $slot, string $tile): void
@@ -542,21 +572,13 @@ class CoreGame extends \Bga\GameFramework\Table
         $def = $tiles[$tile];
         if (!$twin && in_array($def['color'], $state['players'][$id]['bought'], true)) throw new UserException(clienttranslate('You already bought a tile of that color today.'));
         foreach ($state['players'][$id]['tiles'] as $owned) if ($tiles[$owned]['name'] === $def['name']) throw new UserException(clienttranslate('You already own that Power tile.'));
-        $ownPyramid = false;
-        $foreignPyramid = false;
+        $controlled = false;
         foreach ($state['zones'] as $zone) {
-            if ($this->controller($zone) !== $id || ($zone['pyramid']['color'] ?? null) !== $def['color'] || ($zone['pyramid']['level'] ?? 0) < $def['level']) continue;
-            if ($zone['city'] === $id) $ownPyramid = true;
-            else $foreignPyramid = true;
+            if ($this->controller($zone) === $id && ($zone['pyramid']['color'] ?? null) === $def['color'] && ($zone['pyramid']['level'] ?? 0) >= $def['level']) $controlled = true;
         }
-        if (!$ownPyramid && !$foreignPyramid) throw new UserException(clienttranslate('Control a pyramid of this color and level first.'));
-        if (!$twin && $ownPyramid && $slot !== 'buy_' . $def['color'] && !$foreignPyramid) throw new UserException(clienttranslate('Use the matching buy action space.'));
-        if (!$twin && $foreignPyramid) {
-            $slotColor = substr($slot, 4);
-            $hasToken = false;
-            foreach ($state['zones'] as $zone) if ($zone['city'] === $id && ($zone['pyramid']['color'] ?? null) === $slotColor) $hasToken = true;
-            if (!$hasToken) throw new UserException(clienttranslate('Use a buy space with one of your pyramid tokens.'));
-        }
+        if (!$controlled) throw new UserException(clienttranslate('Control a pyramid of this color and level first.'));
+        // An empty Acquire space in the tile's color if possible, else any other empty Acquire space.
+        if (!$twin && !in_array($slot, $this->acquireSpaces($state, $id, $def['color']), true)) throw new UserException(clienttranslate('Use the empty Acquire space with the Acquire token of that color.'));
         $cost = $this->spend($state, $id, max(0, $def['level'] - $this->tileBonus($state, $id, 'buy_discount')) + ($twin ? 1 : 0));
         $state['market'][$tile] = false;
         $state['players'][$id]['bought'][] = $def['color'];
@@ -1172,6 +1194,7 @@ class CoreGame extends \Bga\GameFramework\Table
             if (!in_array($color, $options[$zoneKey] ?? [], true)) throw new UserException(clienttranslate('Choose one of your Pyramids, or an empty District for a new one.'));
             $level = ($state['zones'][$zoneKey]['pyramid']['level'] ?? 0) + 1;
             $state['zones'][$zoneKey]['pyramid'] = ['owner' => $id, 'color' => $color, 'level' => $level];
+            if ($level === 1) $this->addAcquireToken($state, $id, $color);
             $this->bga->playerStats->inc('pyramid_levels', 1, (int) $id);
             $this->event('raise', clienttranslate('${player_name} raises a ${color_name} pyramid to level ${level} in ${zone_name} for free (Hand of God)'), [
                 'player_id' => $id, 'color_name' => PrototypeRules::colorNames()[$color], 'level' => $level, 'cost' => 0,

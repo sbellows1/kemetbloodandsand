@@ -15,14 +15,19 @@ class KemetState {
 const SYMBOLS = { ruby: '▲', sapphire: '●', diamond: '◆', onyx: '■' };
 // Divinity artwork index (img/prototype-players.jpg portraits, img/player-boards.jpg rows) per player color.
 const PORTRAITS = { 'ff0000': 0, 'ffa500': 1, '0000ff': 2, '008000': 3, '000000': 4 };
+// Storm tiles over unused City sites, each shaped to its City zone (tools/build-art.py): [image, left, top, width, height]
+// in Kemet board pixels (1381 x 1700). Blue: West Middle City (2 and 4 players); brown: East Middle City (4 and 5 players).
+const STORMS = { mw: ['blue', 291, 836, 487, 501], me: ['brown', 649, 528, 483, 533] };
 // Action-space centres on the Individual board art, in % of the board image (Player Board Front).
 const BOARD_SPACES = {
     move_a: [68.17, 44.19], recruit_a: [79.33, 44.19],
     raise: [62.5, 60], move_b: [73.83, 60], pray_b: [85.17, 60],
     pray_c: [90.67, 75.81],
 };
-// The Buy a Power Tile spaces fill the bottom level from the Pray space leftwards, in game color order.
-const BUY_SPACES = [[81.67, 75.81], [72, 75.81], [62.33, 75.81], [52.67, 75.81]];
+// Floor 1 (rulebook v DEF): 3 Acquire spaces left of the Pray space. The supplied board art predates them, so they are drawn.
+const ACQUIRE_SPACES = { acquire_1: [56.67, 75.81], acquire_2: [68, 75.81], acquire_3: [79.33, 75.81] };
+// Prayer track 0-11 across the top of the board (also missing from the supplied art).
+const PRAYER_TRACK = { left: 10.4, right: 94.3, top: 8 };
 // The Divine Power space (gold Action token) at the top of the board.
 const GOLD_SPACE = [73.7, 28];
 // Golden Action ids (PrototypeRules::tiles 'golden') -> the actions they allow.
@@ -60,16 +65,22 @@ export class Game {
                 <div class="kemet-layout">
                     <div id="kemet-map-wrap"><div id="kemet-map" role="group" aria-label="${this.esc(_('Game board'))}"></div></div>
                     <div id="kemet-side">
-                        ${this.spectator ? '' : `<div id="kemet-pboard-${this.me}" class="kemet-pboard mine" role="group" aria-label="${this.esc(_('Your action board'))}"></div><div id="kemet-hand" class="kemet-hand"></div>`}
+                        ${this.spectator ? '' : `<div id="kemet-pboard-${this.me}" class="kemet-pboard mine" role="group" aria-label="${this.esc(_('Your action board'))}"></div>`}
                         <div class="kemet-others">${others.map(id => `<div id="kemet-pboard-${id}" class="kemet-pboard" role="group" aria-label="${this.esc(this.fmt(_('${player}\'s action board'), { player: this.name(id) }))}"></div>`).join('')}</div>
                     </div>
                 </div>
                 <div id="kemet-market" class="kemet-market" role="group" aria-label="${this.esc(_('Power tiles'))}"></div>
+                ${this.spectator ? '' : `<div id="kemet-hand-controls">
+                    <div id="kemet-hand-zone"><div id="kemet-hand" class="kemet-hand" role="group" aria-label="${this.esc(_('Your hand'))}"></div></div>
+                    <button type="button" id="kemet-hand-toggle" aria-controls="kemet-hand-zone" aria-expanded="true"></button>
+                </div>`}
             </div>`);
         for (const id of Object.keys(this.state.players)) {
             this.bga.playerPanels.getElement(Number(id)).insertAdjacentHTML('beforeend', `<div id="kemet-panel-${id}" class="kemet-panel"></div>`);
         }
         document.getElementById('kemet-root').addEventListener('click', e => this.onRootClick(e));
+        document.getElementById('kemet-hand-toggle')?.addEventListener('click', () => this.toggleHand());
+        this.setupHandTracking();
         this.bga.notifications.setupPromiseNotifications();
         this.render();
     }
@@ -163,19 +174,27 @@ export class Game {
         const p = this.me_();
         const twin = this.goldenOf(slot) === 'acquire';
         const space = this.space(slot);
-        const slotColor = space.slice(4);
         const ownedNames = p.tiles.map(t => this.defs.tiles[t].name);
         return Object.entries(this.defs.tiles).filter(([key, tile]) => {
             if (!this.state.market[key] || (!twin && p.bought.includes(tile.color)) || p.pp < this.buyCost(tile, slot) || ownedNames.includes(tile.name)) return false;
-            let own = false, foreign = false;
-            for (const z of Object.values(this.state.zones)) {
-                if (this.controller(z) !== this.me || z.pyramid?.color !== tile.color || (z.pyramid?.level || 0) < tile.level) continue;
-                if (z.city === this.me) own = true; else foreign = true;
-            }
-            if (twin) return own || foreign;
-            const hasToken = this.usedColors().includes(slotColor);
-            return (own && space === 'buy_' + tile.color) || (foreign && hasToken);
+            const controlled = Object.values(this.state.zones).some(z => this.controller(z) === this.me && z.pyramid?.color === tile.color && (z.pyramid?.level || 0) >= tile.level);
+            return controlled && (twin || this.acquireSpaces(tile.color).includes(space));
         }).map(([key]) => key);
+    }
+    /** Mirrors CoreGame::acquireTokens: the Acquire token (color or null) on each of the 3 Acquire spaces. */
+    acquireTokens(id) {
+        const p = this.state.players[id];
+        if (p.acquire) return p.acquire;
+        const colors = Object.values(this.state.zones).filter(z => z.pyramid?.owner === id).map(z => z.pyramid.color).slice(0, 3);
+        return [0, 1, 2].map(i => colors[i] ?? null);
+    }
+    /** Mirrors CoreGame::acquireSpaces: empty spaces with the tile's color token, else every empty space. */
+    acquireSpaces(color) {
+        const p = this.me_(), tokens = this.acquireTokens(this.me);
+        const occupied = [...p.slots, ...(p.silverSlots || [])];
+        const empty = Object.keys(ACQUIRE_SPACES).filter(s => !occupied.includes(s));
+        const matching = empty.filter(s => tokens[Number(s.slice(8)) - 1] === color);
+        return matching.length ? matching : empty;
     }
     /** Districts of my City, plus every zone with one of my Troops with Local Recruitment. */
     recruitZones() {
@@ -546,7 +565,7 @@ export class Game {
             case 'destiny': {
                 bar.setTitle(_('${you} must choose a turn order space (space 1 plays first)'));
                 (this.state.destiny?.positions || []).forEach((owner, i) => {
-                    if (owner === null) S.destiny.add(i);
+                    if (owner === null) bar.addActionButton(this.fmt(_('Space ${n}'), { n: i + 1 }), () => this.act('actDestiny', { position: i }));
                 });
                 return;
             }
@@ -555,6 +574,56 @@ export class Game {
 
     // ---------------------------------------------------------------- clicks
 
+    /**
+     * Hand drawer: a round button that stays in the bottom-left corner of the visible part of the
+     * game area (fixed to the window, clamped to the game area on every scroll / resize), with the
+     * hand floating above it (or below, when there is more room there). It takes no page space.
+     */
+    toggleHand() {
+        this.handClosed = !this.handClosed;
+        this.updateHandDrawer();
+    }
+    updateHandDrawer() {
+        const zone = document.getElementById('kemet-hand-zone');
+        const toggle = document.getElementById('kemet-hand-toggle');
+        if (!zone || !toggle) return;
+        const count = document.querySelectorAll('#kemet-hand > *').length;
+        zone.classList.toggle('closed', !!this.handClosed);
+        toggle.setAttribute('aria-expanded', this.handClosed ? 'false' : 'true');
+        toggle.setAttribute('aria-label', this.handClosed ? this.fmt(_('Show your hand (${n})'), { n: count }) : _('Hide your hand'));
+        toggle.innerHTML = `<span class="kemet-hand-icon" aria-hidden="true"></span><span class="kemet-hand-count">${count}</span>`;
+        this.placeHandControls();
+    }
+    setupHandTracking() {
+        if (!document.getElementById('kemet-hand-controls')) return;
+        const schedule = () => {
+            if (this.handFrame != null) return;
+            this.handFrame = window.requestAnimationFrame(() => { this.handFrame = null; this.placeHandControls(); });
+        };
+        window.addEventListener('scroll', schedule, { capture: true, passive: true });
+        window.addEventListener('resize', schedule, { passive: true });
+        if (typeof ResizeObserver !== 'undefined') new ResizeObserver(schedule).observe(this.bga.gameArea.getElement());
+        this.updateHandDrawer();
+    }
+    placeHandControls() {
+        const controls = document.getElementById('kemet-hand-controls');
+        const area = this.bga.gameArea.getElement();
+        if (!controls || !area) return;
+        const rect = area.getBoundingClientRect();
+        const left = Math.max(0, rect.left), right = Math.min(window.innerWidth, rect.right);
+        const top = Math.max(0, rect.top), bottom = Math.min(window.innerHeight, rect.bottom);
+        const size = 48, margin = 12;
+        if (right - left < size || bottom - top < size) { controls.style.visibility = 'hidden'; return; }
+        const x = Math.min(left + margin, right - size);
+        const y = Math.max(top, bottom - size - margin);
+        const above = Math.max(0, y - top - margin), below = Math.max(0, bottom - (y + size) - margin);
+        controls.style.left = x + 'px';
+        controls.style.top = y + 'px';
+        controls.style.setProperty('--hand-width', Math.max(0, right - x - margin) + 'px');
+        controls.style.setProperty('--hand-height', Math.min(window.innerHeight * 0.65, Math.max(above, below)) + 'px');
+        controls.classList.toggle('below', below > above);
+        controls.style.visibility = 'visible';
+    }
     onRootClick(event) {
         const el = event.target.closest('[data-zone],[data-slot],[data-tile],[data-card],[data-di],[data-creature],[data-power],[data-color],[data-level],[data-units],[data-night],[data-destiny],[data-silver]');
         if (!el || !el.classList.contains('selectable') || !this.active || !this.sel) return;
@@ -665,20 +734,17 @@ export class Game {
     }
     boardOrder() { return this.state.order.filter(id => this.state.players[id]); }
     art(id) { return PORTRAITS[this.colorHex(id).toLowerCase()] ?? 0; }
-    phaseText() {
-        const s = this.state;
-        if (s.starter) return _('Setup: each player chooses a Level 1 Power tile');
-        if (s.nightPowers) return this.fmt(_('Round ${n}: Night Powers'), { n: s.round });
-        if (s.destiny) return this.fmt(_('Round ${n}: Destiny (choose the turn order)'), { n: s.round });
-        if (s.night) return this.fmt(_('Round ${n}: Night'), { n: s.round });
-        return this.fmt(_('Round ${n}: Day, action ${a} of 5'), { n: s.round, a: Math.min(5, Math.floor(s.turnIndex / s.order.length) + 1) });
-    }
 
     renderMap() {
         const s = this.state;
         const W = 1381, H = 1700;
-        const closed = Object.values(s.citySites || {}).filter(site => site.status !== 'active')
-            .map(site => site.districts.map(([x, y]) => `<span class="kemet-closed" style="left:${this.pct(x, W)};top:${this.pct(y, H)}" aria-hidden="true"></span>`).join('')).join('');
+        // Not in play: the grey east bank (2-3 players) and Storm tiles on unused City sites.
+        const sites = Object.entries(s.citySites || {});
+        const closed = (sites.some(([, site]) => site.status === 'outside') ? '<i class="kemet-map-closed" aria-hidden="true"></i>' : '')
+            + sites.filter(([key, site]) => site.status === 'storm' && STORMS[key]).map(([key]) => {
+                const [art, x, y, w, h] = STORMS[key];
+                return `<i class="kemet-storm ${art}" style="left:${this.pct(x, W)};top:${this.pct(y, H)};width:${this.pct(w, W)};height:${this.pct(h, H)}" aria-hidden="true"></i>`;
+            }).join('');
         const pins = Object.entries(s.zones).map(([key, z]) => {
             const troops = Object.entries(z.units).filter(([, n]) => n > 0);
             const owner = troops[0]?.[0];
@@ -692,20 +758,16 @@ export class Game {
                 style="left:${this.pct(z.x, W)};top:${this.pct(z.y, H)};--owner:${owner ? '#' + this.colorHex(owner) : (z.city ? '#' + this.colorHex(z.city) : '#765b37')}"
                 aria-label="${this.esc(this.zoneName(key))}">${troopHtml}${pyr}${creatures}</button>`;
         }).join('');
-        // Round / phase marker: sun by day, moon by night, ankh during Destiny; the number is the round.
-        const icon = s.destiny ? '☥' : (s.night ? '☾' : '☀');
-        const dayStep = s.night || s.destiny ? 0 : Math.min(5, Math.floor(s.turnIndex / s.order.length) + 1);
-        const pips = [1, 2, 3, 4, 5].map(i => `<i class="${i < dayStep ? 'done' : (i === dayStep ? 'now' : '')}"></i>`).join('');
-        const marker = `<div id="kemet-round" class="kemet-round-marker${s.night || s.destiny ? ' night' : ''}"><span>${icon}</span><b>${s.round}</b><span class="kemet-pips">${pips}</span></div>`;
         const components = this.renderMapComponents();
-        const destiny = s.destiny ? `<div class="kemet-destiny-track" role="group" aria-label="${this.esc(_('Turn order'))}">${s.destiny.positions.map((owner, i) =>
-            `<button type="button" id="kemet-destiny-${i}" class="kemet-destiny-space${this.cls('destiny', i)}" data-destiny="${i}" style="${owner === null ? '' : '--player:#' + this.colorHex(owner)}" aria-label="${this.esc(this.fmt(_('Turn order space ${n}'), { n: i + 1 }))}">${owner === null ? i + 1 : `<i class="kemet-action-token"></i><span>${i + 1}</span>`}</button>`).join('')}</div>` : '';
-        document.getElementById('kemet-map').innerHTML = closed + pins + marker + components + destiny;
+        // Each player's Statue token stands in the middle of their City.
+        const statues = Object.keys(s.players).map(id => {
+            const districts = Object.values(s.zones).filter(z => z.kind === 'district' && String(z.city) === id);
+            if (!districts.length) return '';
+            const x = districts.reduce((t, z) => t + z.x, 0) / districts.length, y = districts.reduce((t, z) => t + z.y, 0) / districts.length;
+            return `<i class="kemet-statue art-${this.art(id)} on-map" style="left:${this.pct(x, W)};top:${this.pct(y, H)}" aria-hidden="true"></i>`;
+        }).join('');
+        document.getElementById('kemet-map').innerHTML = closed + statues + pins + components;
         for (const key of Object.keys(s.zones)) this.tooltip('kemet-zone-' + key, this.zoneTooltip(key));
-        this.tooltip('kemet-round', this.esc(this.phaseText()));
-        if (s.destiny) s.destiny.positions.forEach((owner, i) => this.tooltip('kemet-destiny-' + i, this.esc(owner === null
-            ? this.fmt(_('Choose turn order space ${n}'), { n: i + 1 })
-            : this.fmt(_('Turn order space ${n}: ${player}'), { n: i + 1, player: this.name(owner) }))));
         if (this.mapComponentTips) for (const [id, tip] of this.mapComponentTips) this.tooltip(id, tip);
     }
     renderMapComponents() {
@@ -777,8 +839,8 @@ export class Game {
                 <span class="kemet-portrait art-${this.art(id)}" aria-hidden="true"><b id="kemet-order-${id}" class="kemet-order-pos${current ? ' current' : ''}">${pos >= 0 ? pos + 1 : '·'}</b></span>
                 <div class="kemet-stats">
                     <span id="kemet-pp-${id}" class="kemet-stat pp">☥ ${p.pp}</span>
-                    <span id="kemet-fp-${id}" class="kemet-stat fp">★ ${p.permanent}</span>
-                    <span id="kemet-vet-${id}" class="kemet-stat vet">⚑ ${p.veterans}</span>
+                    <span id="kemet-fp-${id}" class="kemet-stat fp"><i class="kemet-fp-token divine" aria-hidden="true"></i>${p.score}</span>
+                    <span id="kemet-vet-${id}" class="kemet-stat vet"><i class="kemet-veteran-token" aria-hidden="true"></i>${p.veterans}</span>
                     <span id="kemet-di-${id}" class="kemet-stat di">🂠 ${p.diCount}</span>
                     <span id="kemet-bc-${id}" class="kemet-stat bc">⚔ ${p.battleCount}</span>
                 </div>
@@ -787,7 +849,7 @@ export class Game {
                 ? (pos >= 0 ? this.fmt(_('Destiny: chose turn order space ${n}'), { n: pos + 1 }) : _('Destiny: still to choose a turn order space'))
                 : this.fmt(_('Turn order: ${n}'), { n: pos + 1 })));
             this.tooltip('kemet-pp-' + id, this.esc(_('Prayer points (max 11)')));
-            this.tooltip('kemet-fp-' + id, this.esc(this.fmt(_('Permanent FP: ${n} (total score ${score})'), { n: p.permanent, score: p.score })));
+            this.tooltip('kemet-fp-' + id, this.esc(this.fmt(_('Fame Points: ${score} (${n} permanent)'), { n: p.permanent, score: p.score })));
             this.tooltip('kemet-vet-' + id, this.esc(_('Veteran tokens, spent during the Night')));
             this.tooltip('kemet-di-' + id, this.esc(_('Divine Intervention cards in hand')));
             const revealed = (p.battlePlayed || []).map(c => _(this.defs.battleCards[c].name)).join(', ') || _('none');
@@ -834,13 +896,17 @@ export class Game {
         const p = this.state.players[id];
         if (!el || !p) return;
         const mine = id === this.me;
-        const owned = Object.values(this.state.zones).filter(z => z.pyramid?.owner === id).map(z => z.pyramid.color);
+        const tokens = this.acquireTokens(id);
         const spaces = [];
         for (const [slot, [x, y]] of Object.entries(BOARD_SPACES)) spaces.push([slot, x, y, '', '']);
-        this.state.colors.forEach((color, i) => {
-            const [x, y] = BUY_SPACES[i];
-            spaces.push(['buy_' + color, x, y, ' buy ' + color, owned.includes(color) ? `<i class="kemet-buy-token ${color}"><span class="kemet-sym">${SYMBOLS[color]}</span></i>` : '']);
+        Object.entries(ACQUIRE_SPACES).forEach(([slot, [x, y]], i) => {
+            const color = tokens[i];
+            spaces.push([slot, x, y, ' buy' + (color ? ' ' + color : ''), '<i class="kemet-acquire-icon" aria-hidden="true"></i>' + (color ? `<i class="kemet-buy-token ${color}"><span class="kemet-sym">${SYMBOLS[color]}</span></i>` : '')]);
         });
+        // Prayer track: 12 boxes (0-11 PP) with the Prayer marker on the current value.
+        const step = (PRAYER_TRACK.right - PRAYER_TRACK.left) / 11;
+        const track = `<div id="kemet-pp-track-${id}" class="kemet-prayer-track" role="img" aria-label="${this.esc(this.fmt(_('${n} prayer points'), { n: p.pp }))}">${
+            Array.from({ length: 12 }, (_, n) => `<span class="kemet-pp-box${n === p.pp ? ' current' : ''}" style="left:${PRAYER_TRACK.left + n * step}%;top:${PRAYER_TRACK.top}%">${n}</span>`).join('')}</div>`;
         const silverSlots = p.silverSlots || [];
         const html = spaces.map(([slot, x, y, extra, token]) => {
             const used = p.slots.includes(slot), silver = silverSlots.includes(slot);
@@ -863,7 +929,7 @@ export class Game {
         el.className = `kemet-pboard art-${this.art(id)}${mine ? ' mine' : ''}`;
         el.style.setProperty('--player', '#' + this.colorHex(id));
         el.innerHTML = `${html}${gold}${night}
-            <div id="kemet-pp-track-${id}" class="kemet-pp-marker">${p.pp}</div>
+            ${track}
             <div id="kemet-reserve-${id}" class="kemet-reserve">${reserve}</div>`;
         for (const [slot] of spaces) this.tooltip(`kemet-slot-${id}-${slot}`, this.esc(this.slotLabel(slot)) + '<br>' + this.esc(_('Equilibrium: by the end of the day each player needs an Action token on each of the three levels of the pyramid.')));
         this.tooltip('kemet-pp-track-' + id, this.esc(this.fmt(_('${player}: ${n} prayer points (max 11)'), { player: this.name(id), n: p.pp })));
@@ -877,7 +943,10 @@ export class Game {
         const d = this.defs.slots[slot];
         const level = { 3: _('top level'), 2: _('middle level'), 1: _('bottom level') }[d.tier];
         let text = this.fmt(_('${action} (${level})'), { action: _(this.defs.actionNames[d.action]), level });
-        if (d.action === 'buy') text += ' · ' + this.fmt(_('${color} space'), { color: this.colorName(slot.slice(4)) });
+        if (d.action === 'buy') {
+            const color = this.acquireTokens(this.me)[Number(slot.slice(8)) - 1];
+            text += ' · ' + (color ? this.fmt(_('${color} Acquire token'), { color: this.colorName(color) }) : _('no Acquire token yet'));
+        }
         return text;
     }
 
@@ -903,6 +972,7 @@ export class Game {
         const powers = (this.me_()?.tiles || []).filter(t => this.defs.tiles[t].golden).map(t =>
             `<button type="button" id="kemet-power-${t}" class="kemet-power-tile${this.cls('power', t)}" data-power="${t}" style="${this.tileArt(t)}" aria-label="${this.esc(_(this.defs.tiles[t].name))}"></button>`).join('');
         el.innerHTML = cards + di + creatures + powers;
+        this.updateHandDrawer();
         for (const c of this.hand.battleHand) this.tooltip('kemet-card-' + c, this.battleCardTooltip(c));
         for (const [t, at] of Object.entries(this.me_()?.creatures || {})) {
             this.tooltip('kemet-creature-' + t, this.tileTooltip(t) + '<br>' + this.esc(at ? this.fmt(_('Tied to your Troop in ${zone}'), { zone: this.zoneName(at) }) : _('In your supply')));

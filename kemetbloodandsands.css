@@ -7,18 +7,22 @@
 
 .kemet-layout { display:grid; grid-template-columns:minmax(0,3fr) minmax(300px,2fr); gap:12px; align-items:start; }
 @media (max-width:900px) { .kemet-layout { grid-template-columns:1fr; } }
-#kemet-side { display:flex; flex-direction:column; gap:10px; overflow-x:auto; }
+/* Never scroll: every panel scales to its column. */
+.kemet-layout > * { min-width:0; }
+#kemet-side { display:flex; flex-direction:column; gap:10px; padding:12px 14px 0 0; } /* top padding matches #kemet-map-wrap so board tops line up */
 
 /* Game board */
-#kemet-map-wrap { overflow:auto; padding:12px; touch-action:pan-x pan-y; }
-#kemet-map { position:relative; width:100%; min-width:520px; aspect-ratio:1381 / 1700; background:url('img/prototype-board.jpg') center/100% 100.25% no-repeat; }
-.kemet-closed { position:absolute; transform:translate(-50%,-50%); width:34px; height:34px; border-radius:50%; background:#3c3c42b0; pointer-events:none; }
+#kemet-map-wrap { padding:12px; }
+#kemet-map { position:relative; width:100%; aspect-ratio:1381 / 1700; background:url('img/prototype-board.jpg') center/100% 100.25% no-repeat; }
+.kemet-map-closed { position:absolute; inset:0; background:url('img/map-east-closed.png') 0 0/100% 100% no-repeat; pointer-events:none; }
+.kemet-storm { position:absolute; background:0 0/100% 100% no-repeat; pointer-events:none; filter:drop-shadow(0 2px 4px #000a); }
+.kemet-storm.blue { background-image:url('img/storm-blue.png'); } .kemet-storm.brown { background-image:url('img/storm-brown.png'); }
 .kemet-pin { position:absolute; z-index:2; transform:translate(-50%,-50%); width:40px; height:40px; padding:0; border:3px solid var(--owner); border-radius:50%;
     background:transparent; cursor:default; }
 .kemet-pin.empty:not(.selectable):not(.battle) { border-color:transparent; }
 .kemet-pin.selectable { cursor:pointer; z-index:3; box-shadow:0 0 0 3px var(--select),0 0 8px 2px #ffd23fcc; }
 .kemet-pin.selected { z-index:4; box-shadow:0 0 0 4px #b84029,0 2px 8px #1d120fa3; }
-.kemet-pin:focus-visible,.kemet-space:focus-visible,.kemet-card:focus-visible,.kemet-tile:focus-visible,.kemet-component:focus-visible,.kemet-power-tile:focus-visible,.kemet-night-token:focus-visible,.kemet-destiny-space:focus-visible,.kemet-reserve-silver:focus-visible,.kemet-creature-tile:focus-visible { outline:3px solid #184caa; outline-offset:3px; }
+.kemet-pin:focus-visible,.kemet-space:focus-visible,.kemet-card:focus-visible,.kemet-tile:focus-visible,.kemet-component:focus-visible,.kemet-power-tile:focus-visible,.kemet-night-token:focus-visible,.kemet-reserve-silver:focus-visible,.kemet-creature-tile:focus-visible { outline:3px solid #184caa; outline-offset:3px; }
 .kemet-pin.battle { box-shadow:0 0 0 4px #b84029; }
 .kemet-map-components { position:absolute; z-index:6; transform:translate(-50%,28px); display:flex; flex-wrap:wrap; justify-content:center; gap:5px; width:max-content; max-width:270px; padding:5px; border:2px solid #fff4ce; border-radius:8px; background:#2b2118eb; box-shadow:0 3px 10px #0009; }
 .kemet-map-components.above { transform:translate(-50%,calc(-100% - 28px)); }
@@ -36,11 +40,18 @@
 .kemet-component.unit { border-radius:50%; background:#f3e9ce; }
 .kemet-component.unit .kemet-action-token { width:80%; }
 .kemet-component.unit b { position:absolute; color:#111; text-shadow:0 0 2px #fff; }
-.kemet-destiny-track { position:absolute; z-index:5; top:5%; left:50%; transform:translateX(-50%); display:flex; gap:5px; padding:5px; border-radius:6px; background:#2b2118bd; }
-.kemet-destiny-space { position:relative; width:38px; height:38px; padding:0; border:2px solid #fff6d6; border-radius:50%; background:#eee0b8; color:#2b2118; font-weight:700; cursor:default; }
-.kemet-destiny-space.selectable { cursor:pointer; box-shadow:0 0 0 3px var(--select); }
-.kemet-destiny-space .kemet-action-token { position:absolute; inset:3px; width:auto; background:var(--player); }
-.kemet-destiny-space span { position:relative; z-index:1; color:#fff; text-shadow:0 1px 2px #000; }
+/* Token art */
+.kemet-fp-token { display:inline-block; width:1.15em; aspect-ratio:1; background:url('img/fp-tokens.png') 0 0/400% 100% no-repeat; vertical-align:-0.2em; }
+.kemet-fp-token.divine { box-shadow:0 1px 2px #0008; }
+.kemet-fp-token.battle { background-position:33.333% 0; box-shadow:0 1px 2px #0008; }
+.kemet-fp-token.pyramid { background-position:66.667% 0; border-radius:50%; box-shadow:0 1px 2px #0008; }
+.kemet-fp-token.temple { background-position:100% 0; border-radius:50%; box-shadow:0 1px 2px #0008; }
+.kemet-veteran-token { display:inline-block; height:1.3em; aspect-ratio:80 / 118; background:url('img/veteran-token.jpg') 0 0/100% 100% no-repeat; vertical-align:-0.3em; box-shadow:0 1px 2px #0008; }
+.kemet-stat .kemet-fp-token, .kemet-stat .kemet-veteran-token { margin-right:3px; }
+.kemet-statue { display:block; height:94%; aspect-ratio:86 / 160; background:url('img/statues.png') 0 0/500% 100% no-repeat; filter:drop-shadow(0 1px 2px #000a); }
+.kemet-statue.art-1 { background-position:25% 0; } .kemet-statue.art-2 { background-position:50% 0; }
+.kemet-statue.art-3 { background-position:75% 0; } .kemet-statue.art-4 { background-position:100% 0; }
+.kemet-statue.on-map { position:absolute; z-index:1; width:3.6%; height:auto; transform:translate(-50%,-50%); pointer-events:none; }
 .kemet-troop { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); min-width:24px; height:24px; padding:0 4px; border-radius:50%; background:var(--player); color:#fff;
     border:2px solid #fff; box-shadow:0 1px 4px #000a; font:700 12px/20px Arial,sans-serif; text-align:center; }
 .kemet-troop::before { content:attr(data-player-number); position:absolute; top:-10px; left:-8px; width:15px; height:15px; border-radius:3px; background:#1e1e1e; color:#fff; font:700 10px/15px sans-serif; }
@@ -50,14 +61,6 @@
 .kemet-pyramid.ruby { --c:var(--ruby); } .kemet-pyramid.sapphire { --c:var(--sapphire); }
 .kemet-pyramid.diamond { --c:var(--diamond); color:#2b2100; } .kemet-pyramid.onyx { --c:var(--onyx); }
 
-/* Round marker: drawn on the board's top-centre sky */
-.kemet-round-marker { position:absolute; left:50%; top:1.2%; transform:translateX(-50%); display:flex; align-items:center; gap:4px; color:#fff6d6;
-    font-size:20px; font-weight:700; line-height:1; text-shadow:0 1px 3px #000, 0 0 6px #000; }
-.kemet-round-marker b { font-size:22px; }
-.kemet-pips { display:flex; gap:3px; margin-left:4px; }
-.kemet-pips i { width:9px; height:9px; border-radius:50%; border:1px solid #fff6d6; box-shadow:0 0 3px #000; }
-.kemet-pips i.done { background:#fff6d6; }
-.kemet-pips i.now { background:var(--select); }
 
 .kemet-flash { animation:kemet-flash .6s ease-out; }
 .kemet-flash-battle { animation:kemet-battle .6s ease-out; }
@@ -72,22 +75,35 @@
 
 /* Individual boards (img/player-boards.jpg: 5 divinities stacked, 720 x 516 each) */
 .kemet-pboard { position:relative; width:100%; aspect-ratio:720 / 516; background:url('img/player-boards.jpg') 0 0/100% 500% no-repeat; }
-.kemet-pboard.mine { min-width:430px; }
 .kemet-pboard.art-1 { background-position:0 25%; } .kemet-pboard.art-2 { background-position:0 50%; }
 .kemet-pboard.art-3 { background-position:0 75%; } .kemet-pboard.art-4 { background-position:0 100%; }
-.kemet-others { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:8px; }
-.kemet-space { position:absolute; transform:translate(-50%,-50%); width:9.8%; height:11.9%; min-width:40px; min-height:40px; padding:0; border:0; background:transparent; cursor:default; display:grid; place-items:center; }
+.kemet-others { display:flex; flex-direction:column; gap:10px; }
+.kemet-space { position:absolute; transform:translate(-50%,-50%); width:9.8%; height:11.9%; padding:0; border:0; background:transparent; cursor:default; display:grid; place-items:center; }
 .kemet-space.buy { width:9%; height:11.9%; }
 .kemet-space.selectable { cursor:pointer; box-shadow:0 0 0 3px var(--select),0 0 8px 2px #ffd23fcc; }
 .kemet-space.selected { box-shadow:0 0 0 3px #b84029; }
 .kemet-action-token { display:block; width:62%; aspect-ratio:1; border-radius:50%; background:radial-gradient(circle at 35% 30%, #fff8 0, transparent 45%), var(--player);
     border:2px solid #fff; box-shadow:0 2px 4px #000b; }
 .kemet-space .kemet-action-token { position:absolute; }
-.kemet-buy-token { position:relative; width:100%; height:100%; display:grid; place-items:center; background-image:url('img/acquire-tokens.png'); background-size:400% 100%; background-repeat:no-repeat; }
+.kemet-buy-token { position:absolute; left:50%; top:50%; width:86%; aspect-ratio:6 / 5; transform:translate(-50%,-50%); background-image:url('img/acquire-tokens.png'); background-size:400% 100%; background-repeat:no-repeat; border-radius:1px; box-shadow:0 1px 2px #0009,0 0 0 1px #0003; }
+/* An Acquire space holding its Acquire token: the punched-out token lies on the empty printed space. */
 .kemet-buy-token.ruby { background-position:0 0; } .kemet-buy-token.sapphire { background-position:33.333% 0; }
 .kemet-buy-token.diamond { background-position:66.667% 0; } .kemet-buy-token.onyx { background-position:100% 0; }
 .kemet-buy-token .kemet-sym { position:absolute; right:-3px; bottom:-3px; padding:0 2px; border-radius:3px; background:#222; color:#fff; font:700 10px/14px Arial,sans-serif; }
-.kemet-pp-marker { position:absolute; left:9.5%; top:6.5%; display:flex; align-items:center; gap:2px; color:#fff6d6; font-size:18px; font-weight:700; line-height:1; text-shadow:0 1px 3px #000, 0 0 6px #000; }
+/* Drawn board parts the supplied art lacks (rulebook v DEF board): Prayer track and Floor 1 Acquire spaces */
+.kemet-prayer-track { position:absolute; inset:0; pointer-events:none; }
+/* Prayer track: 12 rounded silver stones (rulebook v DEF board), right of the printed ankh */
+.kemet-pp-box { position:absolute; transform:translate(-50%,-50%); width:4.2%; height:9.8%; display:grid; place-items:center; border:1px solid #9a7a3c; border-radius:999px;
+    background:linear-gradient(#eef0f0 0%,#c9cccd 45%,#9c9fa2 100%); color:#2e2a26; font:italic 400 clamp(7px,1.5vw,13px)/1 Papyrus,'Palatino Linotype',Georgia,serif;
+    box-shadow:inset 0 1px 1px #fff,inset 0 -2px 3px #0003,0 1px 2px #0009; pointer-events:auto; }
+/* Prayer marker on the current value */
+.kemet-pp-box.current { background:radial-gradient(circle at 35% 30%,#fff8 0,transparent 45%),var(--player); color:#fff; border-color:#fff6d6; box-shadow:0 0 0 2px #fff6d6,0 2px 4px #000a; font-weight:700; }
+/* Acquire spaces: white square, gold-rimmed diamond on a gold bar */
+.kemet-space.buy { background:linear-gradient(#fff,#ecebe6); border:2px solid #d8c79a; border-radius:2px; box-shadow:0 1px 3px #0007; }
+.kemet-acquire-icon { position:absolute; left:12%; right:12%; top:0; bottom:0; display:block; }
+.kemet-acquire-icon::before { content:''; position:absolute; left:0; right:0; top:50%; height:9%; transform:translateY(-50%); background:linear-gradient(#e9d58e,#b08d3c); border-radius:2px; }
+.kemet-acquire-icon::after { content:''; position:absolute; left:50%; top:50%; width:38%; aspect-ratio:1; transform:translate(-50%,-50%) rotate(45deg);
+    background:linear-gradient(135deg,#f4f4f2,#c8cbcd); border:3px solid #c9a65a; outline:1px solid #6b5426; box-shadow:0 1px 2px #0006; }
 .kemet-reserve { position:absolute; left:3%; bottom:4%; display:flex; gap:3px; width:30%; }
 .kemet-reserve .kemet-action-token { width:13%; }
 .kemet-reserve-silver { width:13%; min-width:34px; aspect-ratio:1; padding:0; border:0; background:transparent; cursor:default; }
@@ -97,10 +113,23 @@
 .kemet-night-token { position:relative; width:36px; height:36px; padding:0; border:2px solid #f4e3b0; border-radius:50%; background:#754f2b; color:#fff6d6; font-size:20px; cursor:default; }
 .kemet-night-token.selectable { cursor:pointer; box-shadow:0 0 0 3px var(--select); }
 .kemet-night-token b { position:absolute; right:-4px; bottom:-4px; min-width:15px; height:15px; padding:0 2px; border-radius:8px; background:#fff6d6; color:#2b2118; font:700 10px/15px Arial,sans-serif; }
-.kemet-pboard:not(.mine) .kemet-pp-marker { font-size:13px; }
 
 /* Hand: battle and Divine Intervention cards, icon-only (names in tooltips) */
-.kemet-hand { display:flex; flex-wrap:wrap; gap:5px; min-height:0; }
+.kemet-hand { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:center; gap:6px; min-height:0; }
+/* Hand drawer (like Sparks): button fixed to the window, kept inside the game area by Game.placeHandControls */
+#kemet-hand-controls { position:fixed; top:0; left:0; z-index:1000; width:48px; height:48px; visibility:hidden; pointer-events:none; }
+#kemet-hand-zone { position:absolute; left:0; bottom:60px; width:max-content; max-width:var(--hand-width, calc(100vw - 24px)); max-height:var(--hand-height, 65vh);
+    padding:10px 12px; border:2px solid #c9a96a; border-radius:10px; background:#2b2118f2; box-shadow:0 -3px 14px #0008; pointer-events:auto; }
+#kemet-hand-controls.below #kemet-hand-zone { top:60px; bottom:auto; }
+#kemet-hand-zone.closed, #kemet-hand-zone:not(:has(#kemet-hand > *)) { display:none; }
+#kemet-hand-toggle { position:absolute; left:0; bottom:0; width:48px; height:48px; padding:0; border:2px solid #f4e3b0; border-radius:50%;
+    background:#754f2b; box-shadow:0 2px 7px #0009; cursor:pointer; pointer-events:auto; }
+.kemet-hand-icon { position:relative; display:inline-block; width:25px; height:29px; vertical-align:middle; }
+.kemet-hand-icon::before, .kemet-hand-icon::after { content:''; position:absolute; width:16px; height:23px; border:2px solid #2b2118; border-radius:3px;
+    background:#d5b67e url('img/battle-sample.jpg') center/cover no-repeat; }
+.kemet-hand-icon::before { left:2px; top:4px; transform:rotate(-11deg); }
+.kemet-hand-icon::after { right:1px; top:1px; transform:rotate(8deg); }
+.kemet-hand-count { position:absolute; right:-2px; bottom:1px; min-width:14px; padding:0 2px; border-radius:8px; background:#fff6d6; color:#2b2118; font:700 10px/14px Arial,sans-serif; }
 .kemet-card { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; width:50px; height:70px; padding:3px;
     border:2px solid #9d8562; border-radius:5px; background:linear-gradient(#f9ecd0,#e3c992); color:var(--ink); font:700 12px/1.1 Arial,sans-serif; cursor:default; }
 .kemet-card.di { background:linear-gradient(#e9d6a6,#c49a52); border-color:#7d5a26; }
